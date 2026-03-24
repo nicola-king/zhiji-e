@@ -11,12 +11,29 @@ from datetime import datetime
 from pathlib import Path
 
 class ZhijiE_v21:
-    """知几-E 策略引擎 v2.1"""
+    """知几-E 策略引擎 v2.3 - 风控增强版"""
     
     def __init__(self):
+        # 策略参数
         self.confidence_threshold = 0.96  # 96-98 分高分策略
-        self.edge_threshold = 0.02  # 2% 优势阈值
+        self.edge_threshold = 0.045  # 4.5% 优势阈值 (覆盖 2.5% 成本)
         self.max_exposure = 0.05  # 5% 最大暴露
+        
+        # 费用参数
+        self.fee_rate = 0.02  # 2% 手续费（Polymarket）
+        self.slippage = 0.005  # 0.5% 滑点
+        
+        # 风控参数
+        self.daily_loss_limit = 0.10  # 10% 日损熔断
+        self.weekly_loss_limit = 0.20  # 20% 周损熔断
+        self.max_drawdown = 0.15  # 15% 最大回撤熔断
+        self.kelly_factor = 0.25  # Quarter-Kelly (保守)
+        
+        # 状态追踪
+        self.daily_pnl = 0.0
+        self.weekly_pnl = 0.0
+        self.peak_value = 0.0
+        self.current_value = 0.0
         
     def calculate_confidence(self, noaa_data, wmo_data, market_odds):
         """
@@ -59,12 +76,17 @@ class ZhijiE_v21:
                 fair_prob = confidence
                 edge = fair_prob - implied_prob
                 
-                if edge >= self.edge_threshold:
+                # 扣除手续费和滑点后的净优势
+                net_edge = edge - self.fee_rate - self.slippage
+                
+                if net_edge >= self.edge_threshold:
                     opportunities.append({
                         "market": market,
                         "confidence": confidence,
-                        "edge": edge,
-                        "recommended_stake": self.calculate_stake(edge),
+                        "gross_edge": edge,
+                        "net_edge": net_edge,
+                        "fees": self.fee_rate + self.slippage,
+                        "recommended_stake": self.calculate_stake(net_edge),
                         "timestamp": datetime.utcnow().isoformat()
                     })
         
